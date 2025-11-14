@@ -2,11 +2,17 @@ import collections
 import json
 import configparser
 import os
+import re
+import sys
 import tempfile
 import time
 from typing import List, Dict, Any
 
 import requests
+
+def get_win_version() :
+    version_info = sys.getwindowsversion()
+    return f"{version_info.major}.{version_info.minor}.{version_info.build}"
 
 def get_ini(url: str):
     print(f"Obtendo RDPWrap.ini de {url}...")
@@ -34,7 +40,8 @@ def read_ini(rdp_ini: str):
         "ini": {
             section: dict(ini_parser.items(section))
             for section in ini_parser.sections()
-        }
+        },
+        "text": rdp_ini
     }
 
 def update ():
@@ -43,37 +50,65 @@ def update ():
         links = json.load(f)
 
     tmp_dir = tempfile.TemporaryDirectory(".rdp_ini")
-    
+    win_ver = get_win_version()
+    rdp_compativeis = {}
+
     list_rdp_ini: List[Dict[str, Any]] = []
     for link in links:
         try:
-            rdp_ini = get_ini(link)
-            rdp_dict = read_ini(rdp_ini)
+            rdp = get_ini(link)
+            rdp_dict = read_ini(rdp)
             rdp_dict["link"] = link
             list_rdp_ini.append(rdp_dict)
 
-            with open(f"{tmp_dir.name}/rdpwrap.{rdp_dict['version']}.ini", "w", encoding="utf-8") as f:
-                f.write(rdp_ini)
-
+            pattern = re.compile(f"{win_ver.replace('.', '\\.')}\\.(.+)")
+            for k in rdp_dict["ini"]:
+                match = pattern.match(k)
+                if match and not k in rdp_compativeis:
+                    rdp_compativeis[k] = rdp_dict["ini"][k]
         except Exception as e:
             print(f"Ocorreu um erro: {e}!")
     print()
 
     print("Gerando backup...")
-    list_rdp_ini = sorted(list_rdp_ini, key=lambda x: x["version"], reverse=False)
-    list_rdp_ini_files = [f"{tmp_dir.name}/rdpwrap.{rdp['version']}.ini" for rdp in list_rdp_ini]
     if os.path.isfile("rdpwrap.ini"):
-        list_rdp_ini_files = ["rdpwrap.ini"] + list_rdp_ini_files
         os.system("copy rdpwrap.ini rdpwrap.old.ini")
-    
-    print("Mesclando rdpwrap.inis...")
-    ini_parser = configparser.ConfigParser(strict=False, dict_type=collections.OrderedDict)
-    ini_parser.read(list_rdp_ini_files)
 
-    ini_parser._sections = collections.OrderedDict(sorted(ini_parser._sections.items(), key=lambda t: t[0], reverse=True))
+    list_rdp_ini = sorted(list_rdp_ini, key=lambda x: x["version"], reverse=True)
+    
+    # a = 0
+    # for rdp in list_rdp_ini:
+    #     if a < len(list_rdp_ini)-1:
+    #         del rdp["ini"]["Main"]
+    #         del rdp["ini"]["PatchCodes"]
+    #         del rdp["ini"]["SLInit"]
+    #         del rdp["ini"]["SLPolicy"]
+        
+    #     ini_parser = configparser.ConfigParser(strict=False, dict_type=collections.OrderedDict)
+    #     ini_parser.read_dict(rdp["ini"])
+
+    #     with open(f"{tmp_dir.name}/rdpwrap.{rdp['version']}.ini", "w", encoding="utf-8") as f:
+    #         ini_parser.write(f)
+        
+    #     a += 1
+
+    # list_rdp_ini_files = [f"{tmp_dir.name}/rdpwrap.{rdp['version']}.ini" for rdp in list_rdp_ini]
+    
+    # print("Mesclando rdpwrap.inis...")
+    # ini_parser = configparser.ConfigParser(strict=False, dict_type=collections.OrderedDict)
+    # ini_parser.read(list_rdp_ini_files)
+
+    # ini_parser._sections = collections.OrderedDict(sorted(ini_parser._sections.items(), key=lambda t: t[0], reverse=True))
+
+    txt = ""
+    for rdp in list_rdp_ini:
+        for k in rdp_compativeis:
+            if k in rdp["ini"]:
+                txt = rdp["text"]
+                break
     
     with open ("rdpwrap.ini", "w", encoding="utf-8") as f:
-        ini_parser.write(f)
+        f.write(txt.replace("\r", "").replace("\n\n\n", ""))
     print("Arquivo RDPWrap.ini atualizado com sucesso!")
 
 def restart_service ():
