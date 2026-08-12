@@ -46,6 +46,7 @@ def read_ini(rdp_ini: str):
 
 def update ():
     links = []
+    is_encontrou = False
     with open("links.json", "r", encoding="utf-8") as f:
         links = json.load(f)
 
@@ -66,9 +67,16 @@ def update ():
                 match = pattern.match(k)
                 if match and not k in rdp_compativeis:
                     rdp_compativeis[k] = rdp_dict["ini"][k]
+                    is_encontrou = True
+                
         except Exception as e:
             print(f"Ocorreu um erro: {e}!")
     print()
+
+    if not is_encontrou:
+        print(f"Nenhum RDPWrap.ini compativel para a versão: {win_ver}")
+        os.system("pause")
+        return
 
     print("Gerando backup...")
     if os.path.isfile("rdpwrap.ini"):
