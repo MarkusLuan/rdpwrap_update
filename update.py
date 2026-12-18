@@ -1,4 +1,3 @@
-import collections
 import json
 import configparser
 import os
@@ -7,8 +6,35 @@ import sys
 import tempfile
 import time
 from typing import List, Dict, Any
+import subprocess
+
+import win32api
 
 import requests
+
+PATH_TERMSRV = "C:/Windows/System32/termsrv.dll"
+
+def get_termsrv_version ():
+    proc = subprocess.Popen(f"powershell (Get-Item {PATH_TERMSRV}).VersionInfo.ProductVersion", stdout=subprocess.PIPE)
+    proc.wait()
+
+    product_version = ""
+    if proc.stdout:
+        product_version = str(proc.stdout.read(), "utf-8").strip()
+    
+    version_info = win32api.GetFileVersionInfo(PATH_TERMSRV, "\\")
+
+    file_version = "%d.%d.%d.%d" % (
+        version_info['FileVersionMS'] / 65536,
+        version_info['FileVersionMS'] % 65536,
+        version_info['FileVersionLS'] / 65536,
+        version_info['FileVersionLS'] % 65536
+    )
+
+    return {
+        "product_version": product_version,
+        "file_version": file_version
+    }
 
 def get_win_version() :
     version_info = sys.getwindowsversion()
@@ -52,6 +78,8 @@ def update ():
 
     tmp_dir = tempfile.TemporaryDirectory(".rdp_ini")
     win_ver = get_win_version()
+    termsrv_ver = get_termsrv_version()
+    versoes_busca = [win_ver, termsrv_ver["product_version"], termsrv_ver["file_version"]]
     rdp_compativeis = {}
 
     list_rdp_ini: List[Dict[str, Any]] = []
@@ -62,19 +90,20 @@ def update ():
             rdp_dict["link"] = link
             list_rdp_ini.append(rdp_dict)
 
-            pattern = re.compile(f"{win_ver.replace('.', '\\.')}\\.(.+)")
-            for k in rdp_dict["ini"]:
-                match = pattern.match(k)
-                if match and not k in rdp_compativeis:
-                    rdp_compativeis[k] = rdp_dict["ini"][k]
-                    is_encontrou = True
+            for v in versoes_busca:
+                pattern = re.compile(f"{v.replace('.', '\\.')}\\.(.+)")
+                for k in rdp_dict["ini"]:
+                    match = pattern.match(k)
+                    if match and not k in rdp_compativeis:
+                        rdp_compativeis[k] = rdp_dict["ini"][k]
+                        is_encontrou = True
                 
         except Exception as e:
             print(f"Ocorreu um erro: {e}!")
     print()
 
     if not is_encontrou:
-        print(f"Nenhum RDPWrap.ini compativel para a versão: {win_ver}")
+        print(f"Nenhum RDPWrap.ini compativel para a versão: {win_ver} (Termsrv Product: {termsrv_ver['product_version']} | File: {termsrv_ver['file_version']})")
         os.system("pause")
         return
 
