@@ -80,6 +80,7 @@ def update ():
     win_ver = get_win_version()
     termsrv_ver = get_termsrv_version()
     versoes_busca = [win_ver, termsrv_ver["product_version"], termsrv_ver["file_version"]]
+    versao_str = f"{win_ver} (Termsrv Product: {termsrv_ver['product_version']} | File: {termsrv_ver['file_version']})"
     rdp_compativeis = {}
 
     list_rdp_ini: List[Dict[str, Any]] = []
@@ -91,7 +92,10 @@ def update ():
             list_rdp_ini.append(rdp_dict)
 
             for v in versoes_busca:
-                pattern = re.compile(f"{v.replace('.', '\\.')}\\.(.+)")
+                v_quant = len(v.split("."))
+                v = v.replace('.', '\\.')
+
+                pattern = re.compile(f"{v}\\.(.+)" if v_quant == 3 else v)
                 for k in rdp_dict["ini"]:
                     match = pattern.match(k)
                     if match and not k in rdp_compativeis:
@@ -103,10 +107,11 @@ def update ():
     print()
 
     if not is_encontrou:
-        print(f"Nenhum RDPWrap.ini compativel para a versão: {win_ver} (Termsrv Product: {termsrv_ver['product_version']} | File: {termsrv_ver['file_version']})")
-        os.system("pause")
+        print(f"Nenhum RDPWrap.ini compativel para a versão: {versao_str}")
+        input("Pressione enter para encerrar...\n")
         return
 
+    print(f"RDPWrap encontrado para a versão: {versao_str}")
     print("Gerando backup...")
     if os.path.isfile("rdpwrap.ini"):
         os.system("copy rdpwrap.ini rdpwrap.old.ini")
