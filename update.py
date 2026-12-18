@@ -7,6 +7,7 @@ import tempfile
 import time
 from typing import List, Dict, Any
 import subprocess
+import shutil
 
 import win32api
 
@@ -108,13 +109,12 @@ def update ():
 
     if not is_encontrou:
         print(f"Nenhum RDPWrap.ini compativel para a versão: {versao_str}")
-        input("Pressione enter para encerrar...\n")
-        return
+        return False
 
     print(f"RDPWrap encontrado para a versão: {versao_str}")
     print("Gerando backup...")
     if os.path.isfile("rdpwrap.ini"):
-        os.system("copy rdpwrap.ini rdpwrap.old.ini")
+        shutil.copy("rdpwrap.ini", "rdpwrap.old.ini")
 
     list_rdp_ini = sorted(list_rdp_ini, key=lambda x: x["version"], reverse=True)
     
@@ -152,18 +152,24 @@ def update ():
     with open ("rdpwrap.ini", "w", encoding="utf-8") as f:
         f.write(txt.replace("\r", "").replace("\n\n\n", ""))
     print("Arquivo RDPWrap.ini atualizado com sucesso!")
+    return True
 
 def restart_service ():
     print("Parando o serviço do TermService (RDP)...")
-    os.system("net stop termservice")
+    proc = subprocess.Popen("net stop termservice")
+    proc.wait()
     time.sleep(2)
 
     print("Iniciando o serviço do TermService (RDP)...")
-    if os.system("net start termservice") == 0:
+    proc = subprocess.Popen("net start termservice")
+    proc.wait()
+
+    if proc.returncode == 0:
         print("O serviço foi reiniciado com sucesso!")
     else:
         print("Algum erro impediu que o serviço fosse reiniciado!")
 
 if __name__ == "__main__":
-    update()
-    # restart_service()
+    if update():
+        restart_service()
+    input("Pressione enter para encerrar...\n")
